@@ -43,6 +43,7 @@ import {
 import {
   getMaxRefImages,
   isBaseParamsOnlyModel,
+  isHappywanModel,
   isMinimaxH3Model,
   isOmniModel,
   isWan3Model,
@@ -136,31 +137,42 @@ const filterAllowedRatiosFromApi = (
 };
 
 const VIDEO_DURATION_MIN = 4;
+const VIDEO_DURATION_MIN_HAPPYWAN = 2;
 const VIDEO_DURATION_MAX = 30;
 const VIDEO_DURATION_MAX_NON_25 = 15;
+const VIDEO_DURATION_MAX_HAPPYWAN = 45;
 
 const getModelMaxDuration = (model: string | undefined): number =>
-  model === "seedance-2.5" || model === "wan3.0-video"
-    ? VIDEO_DURATION_MAX
-    : VIDEO_DURATION_MAX_NON_25;
+  isHappywanModel(model)
+    ? VIDEO_DURATION_MAX_HAPPYWAN
+    : model === "seedance-2.5" || model === "wan3.0-video"
+      ? VIDEO_DURATION_MAX
+      : VIDEO_DURATION_MAX_NON_25;
 
-const defaultDurationOptions = (): string[] =>
-  Array.from({ length: VIDEO_DURATION_MAX_NON_25 - VIDEO_DURATION_MIN + 1 }, (_, i) =>
-    String(VIDEO_DURATION_MIN + i)
-  );
+const getModelMinDuration = (model: string | undefined): number =>
+  isHappywanModel(model) ? VIDEO_DURATION_MIN_HAPPYWAN : VIDEO_DURATION_MIN;
+
+const defaultDurationOptions = (
+  model?: string
+): string[] => {
+  const max = getModelMaxDuration(model);
+  const min = getModelMinDuration(model);
+  return Array.from({ length: max - min + 1 }, (_, i) => String(min + i));
+};
 
 const mergeDurationOptionsFromApiLocal = (
   d: VideoModelsData["durations"] | undefined,
   model?: string
 ): string[] => {
   const max = getModelMaxDuration(model);
+  const modelMin = getModelMinDuration(model);
   const range = resolveDurationRange(d, model);
-  if (!range) return defaultDurationOptions();
-  const min = Number.isFinite(range.min) ? range.min : VIDEO_DURATION_MIN;
+  if (!range) return defaultDurationOptions(model);
+  const min = Number.isFinite(range.min) ? range.min : modelMin;
   const apiMax = Number.isFinite(range.max) ? range.max : max;
-  const lo = Math.max(VIDEO_DURATION_MIN, Math.ceil(min));
+  const lo = Math.max(modelMin, Math.ceil(min));
   const hi = Math.min(max, Math.floor(apiMax));
-  if (lo > hi) return defaultDurationOptions();
+  if (lo > hi) return defaultDurationOptions(model);
   return Array.from({ length: hi - lo + 1 }, (_, i) => String(lo + i));
 };
 

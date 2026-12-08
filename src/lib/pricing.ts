@@ -248,6 +248,12 @@ export const calculateVideoEstimatedCost = (
     return Math.max(1, Math.round(usdPerSecond * USD_TO_CREDITS) * duration);
   }
 
+  // 阿里云百炼 HappyWan：暂沿用 Wan 3.0 同档费率（与后端 HappyWanVideoClient.calculate_price 一致）
+  if (model === "happywan" || model === "happywan-prime") {
+    const usdPerSecond = WAN3_USD_PER_SECOND[resolution.toLowerCase()] ?? 0.10;
+    return Math.max(1, Math.round(usdPerSecond * USD_TO_CREDITS) * duration);
+  }
+
   // Seedance 2.0 系列：按新版 token 公式（支持任意时长，包括 8s 等中间值）
   const normalized = normalizeSeedanceModel(model);
   if (normalized in SEEDANCE_TOKEN_PRICE_PER_MILLION) {

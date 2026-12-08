@@ -16,6 +16,7 @@ import { canvasImageSlotLabel } from "@/lib/canvasImageSlots";
 import type { VideoModelConfig, VideoResolution } from "@/types/video";
 import {
   isBaseParamsOnlyModel,
+  isHappywanModel,
   isMinimaxH3Model,
   isOmniModel,
   isWan3Model,
@@ -156,6 +157,7 @@ const VideoConfigForm: React.FC<VideoConfigFormProps> = ({
   const isOmni = isOmniModel(model);
   const isMinimax = isMinimaxH3Model(model);
   const isWan3 = isWan3Model(model);
+  const isHappywan = isHappywanModel(model);
   const showRefAudio = supportsReferenceAudio(model);
 
   const refImageLines = React.useMemo(
@@ -509,6 +511,13 @@ const VideoConfigForm: React.FC<VideoConfigFormProps> = ({
               <div className="px-3 py-2 border border-foreground/20 bg-background">
                 <span className="text-[11px] text-muted-foreground">
                   {t("video.wan3ModeHint")}
+                </span>
+              </div>
+            )}
+            {isHappywan && (
+              <div className="px-3 py-2 border border-foreground/20 bg-background">
+                <span className="text-[11px] text-muted-foreground">
+                  {t("video.happywanModeHint")}
                 </span>
               </div>
             )}

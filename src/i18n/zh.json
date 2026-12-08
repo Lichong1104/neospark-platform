@@ -1514,6 +1514,7 @@
     "omniModeHint": "Omni 模式支持首帧/尾帧与参考图片同时使用，最多 5 张参考图。",
     "minimaxModeHint": "MiniMax-H3 支持文生/图生/首尾帧/多模态参考，输出 768P / 2K。",
     "wan3ModeHint": "Wan 3.0 支持文生/图生/视频生视频，首帧/尾帧/多参考图/参考音频可同时使用。",
+    "happywanModeHint": "HappyWan 支持文生/首尾帧/多模态参考（图/视频/音频），时长 2~45 秒，首尾帧与参考素材互斥。",
     "realPersonConflictFramesRefs": "普通模式下，首帧/尾帧和参考图片不能同时使用",
     "tooManyRefImages": "图片资源最多 9 张",
     "tooManyRefVideos": "参考视频最多 3 个",

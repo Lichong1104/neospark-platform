@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   getModelMaxDuration,
+  getModelMinDuration,
   mergeDurationOptionsFromApi,
   resolveDurationRange,
   supportsDocumentInput,
@@ -14,14 +15,27 @@ const PER_MODEL: Record<string, VideoDurationRange> = {
   default: GLOBAL_RANGE,
   "seedance-2.5": { min: 4, max: 30, default: 5 },
   "wan3.0-video": { min: 4, max: 30, default: 5 },
+  happywan: { min: 2, max: 45, default: 5 },
+  "happywan-prime": { min: 2, max: 45, default: 5 },
 };
 
 describe("getModelMaxDuration", () => {
-  it("Seedance 2.5 / Wan 3.0 最长 30 秒，其他模型 15 秒", () => {
+  it("Seedance 2.5 / Wan 3.0 最长 30 秒，HappyWan 45 秒，其他模型 15 秒", () => {
     expect(getModelMaxDuration("seedance-2.5")).toBe(30);
     expect(getModelMaxDuration("wan3.0-video")).toBe(30);
+    expect(getModelMaxDuration("happywan")).toBe(45);
+    expect(getModelMaxDuration("happywan-prime")).toBe(45);
     expect(getModelMaxDuration("kling-3.0")).toBe(15);
     expect(getModelMaxDuration(undefined)).toBe(15);
+  });
+});
+
+describe("getModelMinDuration", () => {
+  it("HappyWan 最短 2 秒，其他模型 4 秒", () => {
+    expect(getModelMinDuration("happywan")).toBe(2);
+    expect(getModelMinDuration("happywan-prime")).toBe(2);
+    expect(getModelMinDuration("seedance-2.5")).toBe(4);
+    expect(getModelMinDuration(undefined)).toBe(4);
   });
 });
 
@@ -80,6 +94,15 @@ describe("mergeDurationOptionsFromApi", () => {
       opts(12)
     );
   });
+
+  it("HappyWan 开放 2~45 秒", () => {
+    const durations = PER_MODEL as VideoModelsData["durations"];
+    const hw = mergeDurationOptionsFromApi(durations, "happywan");
+    expect(hw[0]).toBe("2");
+    expect(hw[hw.length - 1]).toBe("45");
+    expect(hw).toHaveLength(44);
+    expect(mergeDurationOptionsFromApi(durations, "happywan-prime")).toHaveLength(44);
+  });
 });
 
 describe("supportsReferenceAudio", () => {
@@ -89,6 +112,8 @@ describe("supportsReferenceAudio", () => {
     expect(supportsReferenceAudio("seedance-2.0-fast")).toBe(true);
     expect(supportsReferenceAudio("minimax-h3")).toBe(true);
     expect(supportsReferenceAudio("wan3.0-video")).toBe(true);
+    expect(supportsReferenceAudio("happywan")).toBe(true);
+    expect(supportsReferenceAudio("happywan-prime")).toBe(true);
   });
 
   it("其他模型不支持参考语音", () => {
