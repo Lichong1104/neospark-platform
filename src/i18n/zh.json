@@ -111,6 +111,7 @@
       "confirmApprove": "确认通过",
       "approveSuccess": "已通过并上架",
       "rejectSuccess": "已驳回",
+      "downloadFailed": "下载失败",
       "rejectTitle": "驳回 Skill 提交",
       "rejectReason": "驳回原因",
       "rejectReasonRequired": "请填写驳回原因",
@@ -155,7 +156,8 @@
       "actions": {
         "view": "查看",
         "approve": "通过",
-        "reject": "驳回"
+        "reject": "驳回",
+        "download": "下载 ZIP"
       }
     },
     "payments": {

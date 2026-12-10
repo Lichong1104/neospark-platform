@@ -111,6 +111,7 @@
       "confirmApprove": "Approve",
       "approveSuccess": "Approved and published",
       "rejectSuccess": "Rejected",
+      "downloadFailed": "Download failed",
       "rejectTitle": "Reject Skill Submission",
       "rejectReason": "Reject reason",
       "rejectReasonRequired": "Please enter a reject reason",
@@ -155,7 +156,8 @@
       "actions": {
         "view": "View",
         "approve": "Approve",
-        "reject": "Reject"
+        "reject": "Reject",
+        "download": "Download ZIP"
       }
     },
     "payments": {

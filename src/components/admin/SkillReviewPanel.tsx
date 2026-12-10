@@ -32,7 +32,7 @@ import type {
   AdminSkillSubmissionDetail,
   AdminSkillSubmissionItem,
 } from "@/types/admin";
-import { Check, RefreshCw, X } from "lucide-react";
+import { Check, Download, RefreshCw, X } from "lucide-react";
 
 type StatusFilter = "all" | "pending" | "approved" | "rejected";
 
@@ -94,6 +94,7 @@ const SkillReviewPanel: React.FC = () => {
   const [rejectReason, setRejectReason] = useState("");
   const [approveTarget, setApproveTarget] = useState<number | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -144,6 +145,26 @@ const SkillReviewPanel: React.FC = () => {
       toast.error(t("admin.skillReviews.actionFailed"));
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const downloadPackage = async (submissionId: number, filename: string, skillId: string) => {
+    if (downloadingId !== null) return;
+    setDownloadingId(submissionId);
+    try {
+      const blob = await adminApi.downloadSkillSubmissionPackage(submissionId);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename.toLowerCase().endsWith(".zip") ? filename : `${skillId}.zip`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error(t("admin.skillReviews.downloadFailed"));
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -248,6 +269,16 @@ const SkillReviewPanel: React.FC = () => {
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1.5">
+                      <BrutalButton
+                        size="sm"
+                        variant="outline"
+                        title={t("admin.skillReviews.actions.download")}
+                        aria-label={t("admin.skillReviews.actions.download")}
+                        disabled={downloadingId === item.id}
+                        onClick={() => void downloadPackage(item.id, item.filename, item.skill_id)}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </BrutalButton>
                       <BrutalButton size="sm" variant="outline" onClick={() => void openDetail(item.id)}>
                         {t("admin.skillReviews.actions.view")}
                       </BrutalButton>
@@ -474,26 +505,39 @@ const SkillReviewPanel: React.FC = () => {
             </div>
           )}
 
-          {detail && detail.status === "pending" ? (
+          {detail ? (
             <DialogFooter className="gap-2 sm:gap-2">
               <BrutalButton
                 size="sm"
                 variant="outline"
-                disabled={actionLoading}
-                onClick={openReject}
+                disabled={downloadingId === detail.id}
+                onClick={() => void downloadPackage(detail.id, detail.filename, detail.skill_id)}
               >
-                <X className="h-3.5 w-3.5" />
-                {t("admin.skillReviews.actions.reject")}
+                <Download className="h-3.5 w-3.5" />
+                {t("admin.skillReviews.actions.download")}
               </BrutalButton>
-              <BrutalButton
-                size="sm"
-                variant="primary"
-                disabled={actionLoading}
-                onClick={() => setApproveTarget(detail.id)}
-              >
-                <Check className="h-3.5 w-3.5" />
-                {t("admin.skillReviews.actions.approve")}
-              </BrutalButton>
+              {detail.status === "pending" ? (
+                <>
+                  <BrutalButton
+                    size="sm"
+                    variant="outline"
+                    disabled={actionLoading}
+                    onClick={openReject}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    {t("admin.skillReviews.actions.reject")}
+                  </BrutalButton>
+                  <BrutalButton
+                    size="sm"
+                    variant="primary"
+                    disabled={actionLoading}
+                    onClick={() => setApproveTarget(detail.id)}
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    {t("admin.skillReviews.actions.approve")}
+                  </BrutalButton>
+                </>
+              ) : null}
             </DialogFooter>
           ) : null}
         </DialogContent>

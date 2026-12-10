@@ -188,6 +188,18 @@ export async function rejectSkillSubmission(
   return (res as unknown as AdminSkillSubmissionReviewResult) ?? res.data;
 }
 
+/**
+ * 下载提交的 Skill ZIP 包（原始包或服务端现场打包，返回 blob 需自行触发下载）
+ */
+export async function downloadSkillSubmissionPackage(submissionId: number): Promise<Blob> {
+  const blob = await http.get<Blob>(
+    `/admin/skill-submissions/${submissionId}/download`,
+    undefined,
+    { responseType: "blob" }
+  );
+  return blob as unknown as Blob;
+}
+
 /* ------------------------------------------------------------ pricing -- */
 
 export async function getPricingConfigs(params?: {
@@ -424,6 +436,7 @@ const adminApi = {
   getSkillSubmission,
   approveSkillSubmission,
   rejectSkillSubmission,
+  downloadSkillSubmissionPackage,
   getPricingConfigs,
   updatePricingConfigs,
   getPricingConfigAudit,
