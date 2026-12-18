@@ -44,6 +44,8 @@ import {
   getMaxRefImages,
   isBaseParamsOnlyModel,
   isHappywanModel,
+  isKlingV4Model,
+  isKlingV45Model,
   isMinimaxH3Model,
   isOmniModel,
   isWan3Model,
@@ -51,7 +53,11 @@ import {
   normalizeVideoRatio,
   pickDurationInOptions,
   resolveDurationRange,
+  supportsGenerateAudio,
+  supportsLastFrame,
+  supportsMiddleFrames,
   supportsReferenceAudio,
+  supportsReferenceMedia,
 } from "@/lib/videoModelUtils";
 
 interface VideoGenerationPanelProps {
@@ -138,19 +144,33 @@ const filterAllowedRatiosFromApi = (
 
 const VIDEO_DURATION_MIN = 4;
 const VIDEO_DURATION_MIN_HAPPYWAN = 2;
+const VIDEO_DURATION_MIN_KLING_V4 = 3;
 const VIDEO_DURATION_MAX = 30;
 const VIDEO_DURATION_MAX_NON_25 = 15;
 const VIDEO_DURATION_MAX_HAPPYWAN = 45;
+const VIDEO_DURATION_MAX_KLING_V4 = 30;
+const VIDEO_DURATION_MAX_KLING_V4_FLASH = 20;
+const VIDEO_DURATION_MAX_KLING_V45 = 45;
 
 const getModelMaxDuration = (model: string | undefined): number =>
   isHappywanModel(model)
     ? VIDEO_DURATION_MAX_HAPPYWAN
-    : model === "seedance-2.5" || model === "wan3.0-video"
-      ? VIDEO_DURATION_MAX
-      : VIDEO_DURATION_MAX_NON_25;
+    : isKlingV45Model(model)
+      ? VIDEO_DURATION_MAX_KLING_V45
+      : model === "kling-v4"
+        ? VIDEO_DURATION_MAX_KLING_V4
+        : model === "kling-v4-flash"
+          ? VIDEO_DURATION_MAX_KLING_V4_FLASH
+          : model === "seedance-2.5" || model === "wan3.0-video"
+            ? VIDEO_DURATION_MAX
+            : VIDEO_DURATION_MAX_NON_25;
 
 const getModelMinDuration = (model: string | undefined): number =>
-  isHappywanModel(model) ? VIDEO_DURATION_MIN_HAPPYWAN : VIDEO_DURATION_MIN;
+  isHappywanModel(model)
+    ? VIDEO_DURATION_MIN_HAPPYWAN
+    : isKlingV4Model(model) || isKlingV45Model(model)
+      ? VIDEO_DURATION_MIN_KLING_V4
+      : VIDEO_DURATION_MIN;
 
 const defaultDurationOptions = (
   model?: string
@@ -176,26 +196,24 @@ const mergeDurationOptionsFromApiLocal = (
   return Array.from({ length: hi - lo + 1 }, (_, i) => String(lo + i));
 };
 
-/** Pick a duration string that exists in `options` (seconds in [VIDEO_DURATION_MIN, VIDEO_DURATION_MAX]). */
+/** Pick a duration string that exists in `options` (clamped to the option bounds). */
 const pickDurationInOptions = (
   value: number | string | undefined,
   options: string[]
 ): string => {
   if (!options.length) return String(VIDEO_DURATION_MIN);
-  const n =
-    typeof value === "string" ? Number(value) : value ?? Number(options[0]);
-  const rounded = Number.isFinite(n) ? Math.round(n) : Number(options[0]);
-  const clamped = Math.min(
-    VIDEO_DURATION_MAX,
-    Math.max(VIDEO_DURATION_MIN, rounded)
-  );
-  const s = String(clamped);
-  if (options.includes(s)) return s;
   const sorted = [...options]
     .map(Number)
     .filter(Number.isFinite)
     .sort((a, b) => a - b);
   if (!sorted.length) return options[0];
+  const minOpt = sorted[0];
+  const maxOpt = sorted[sorted.length - 1];
+  const n = typeof value === "string" ? Number(value) : value ?? minOpt;
+  const rounded = Number.isFinite(n) ? Math.round(n) : minOpt;
+  const clamped = Math.min(maxOpt, Math.max(minOpt, rounded));
+  const s = String(clamped);
+  if (options.includes(s)) return s;
   let best = sorted[0];
   for (const x of sorted) {
     if (Math.abs(x - clamped) < Math.abs(best - clamped)) best = x;
@@ -229,10 +247,12 @@ const VideoGenerationPanel: React.FC<VideoGenerationPanelProps> = ({
   );
   const [generateAudio, setGenerateAudio] = useState(false);
   const [watermark, setWatermark] = useState(false);
+  const [promptMode, setPromptMode] = useState<"director" | "precision">("director");
   // 生成时指定的资产组（"" 表示不入组）
   const [assetGroupId, setAssetGroupId] = useState("");
   const [firstFrameUrl, setFirstFrameUrl] = useState("");
   const [lastFrameUrl, setLastFrameUrl] = useState("");
+  const [middleFrameUrls, setMiddleFrameUrls] = useState("");
   const [referenceImageUrls, setReferenceImageUrls] = useState(() =>
     (initialRequest?.refImages ?? [])
       .map((r) => r.path)
@@ -593,33 +613,68 @@ const VideoGenerationPanel: React.FC<VideoGenerationPanelProps> = ({
       if (p && !mergedRefVideos.includes(p)) mergedRefVideos.push(p);
     }
 
+    // Kling 4.5 Preview 不支持参考图/参考视频/参考音频，统一丢弃
+    const refMediaAllowed = supportsReferenceMedia(model);
+    const effectiveRefImages = refMediaAllowed ? mergedRefImages : [];
+    const effectiveRefVideos = refMediaAllowed ? mergedRefVideos : [];
+
     // 参考语音：仅后端支持的模型才发送（seedance 系 / minimax-h3 / wan3.0-video）
-    const parsedRefAudios = supportsReferenceAudio(model)
-      ? parseMultiLineUrls(referenceAudioUrls)
-      : [];
+    const parsedRefAudios =
+      refMediaAllowed && supportsReferenceAudio(model)
+        ? parseMultiLineUrls(referenceAudioUrls)
+        : [];
     // 参考文件：仅 wan3.0-video 支持，最多 1 个
     const refFile = isWan3Model(model) ? referenceFileUrl.trim() : "";
     const safeDuration = Number(
       pickDurationInOptions(duration, durationOptions)
     );
 
-    const hasFrame = Boolean(firstFrameUrl.trim() || lastFrameUrl.trim());
+    // 首帧/尾帧/中间关键帧（按模型能力过滤：Flash 不支持尾帧，中间关键帧仅 kling-v4）
+    const firstFrameValue = firstFrameUrl.trim();
+    const lastFrameValue = supportsLastFrame(model) ? lastFrameUrl.trim() : "";
+    const parsedMiddleFrames = supportsMiddleFrames(model)
+      ? parseMultiLineUrls(middleFrameUrls)
+      : [];
+    if (isKlingV4Model(model)) {
+      if (parsedMiddleFrames.length > 0 && !firstFrameValue) {
+        setCreateError(t("video.klingV4MiddleFramesNeedFirst"));
+        return;
+      }
+      const keyframeCount =
+        (firstFrameValue ? 1 : 0) +
+        (lastFrameValue ? 1 : 0) +
+        parsedMiddleFrames.length;
+      if (keyframeCount > 10) {
+        setCreateError(t("video.klingV4TooManyKeyframes"));
+        return;
+      }
+    }
+    if (isKlingV45Model(model) && lastFrameValue && !firstFrameValue) {
+      setCreateError(t("video.klingV45LastFrameNeedFirst"));
+      return;
+    }
+
+    const hasFrame = Boolean(firstFrameValue || lastFrameValue);
     // Omni / MiniMax-H3 / Wan 3.0 均支持 first_frame + reference_image 同时使用
-    if (!isBaseParamsOnlyModel(model) && hasFrame && mergedRefImages.length > 0) {
+    if (
+      !isBaseParamsOnlyModel(model) &&
+      hasFrame &&
+      effectiveRefImages.length > 0
+    ) {
       setCreateError(t("video.realPersonConflictFramesRefs"));
       return;
     }
 
     const totalImages =
-      (firstFrameUrl.trim() ? 1 : 0) +
-      (lastFrameUrl.trim() ? 1 : 0) +
-      mergedRefImages.length;
+      (firstFrameValue ? 1 : 0) +
+      (lastFrameValue ? 1 : 0) +
+      effectiveRefImages.length;
     const maxRefImages = getMaxRefImages(model);
     if (totalImages > maxRefImages) {
       setCreateError(t("video.tooManyRefImages", { max: maxRefImages }));
       return;
     }
-    if (mergedRefVideos.length > 3) {
+    if (effectiveRefVideos.length > 3) {
       setCreateError(t("video.tooManyRefVideos"));
       return;
     }
@@ -630,12 +685,15 @@ const VideoGenerationPanel: React.FC<VideoGenerationPanelProps> = ({
       duration: safeDuration,
       ratio: normalizeVideoRatio(ratio),
       resolution,
-      first_frame_url: firstFrameUrl.trim() || undefined,
-      last_frame_url: lastFrameUrl.trim() || undefined,
+      first_frame_url: firstFrameValue || undefined,
+      last_frame_url: lastFrameValue || undefined,
+      middle_frame_urls:
+        parsedMiddleFrames.length > 0 ? parsedMiddleFrames : undefined,
+      prompt_mode: isKlingV45Model(model) ? promptMode : undefined,
       reference_image_urls:
-        mergedRefImages.length > 0 ? mergedRefImages : undefined,
+        effectiveRefImages.length > 0 ? effectiveRefImages : undefined,
       reference_video_urls:
-        mergedRefVideos.length > 0 ? mergedRefVideos : undefined,
+        effectiveRefVideos.length > 0 ? effectiveRefVideos : undefined,
       reference_audio_urls:
         parsedRefAudios.length > 0 ? parsedRefAudios : undefined,
       reference_file_url: refFile || undefined,
@@ -647,7 +705,7 @@ const VideoGenerationPanel: React.FC<VideoGenerationPanelProps> = ({
       ? baseParams
       : {
           ...baseParams,
-          generate_audio: generateAudio,
+          generate_audio: supportsGenerateAudio(model) ? generateAudio : false,
           watermark,
         };
 
@@ -678,8 +736,10 @@ const VideoGenerationPanel: React.FC<VideoGenerationPanelProps> = ({
     resolution,
     generateAudio,
     watermark,
+    promptMode,
     firstFrameUrl,
     lastFrameUrl,
+    middleFrameUrls,
     referenceImageUrls,
     referenceVideoUrls,
     referenceAudioUrls,
@@ -715,6 +775,7 @@ const VideoGenerationPanel: React.FC<VideoGenerationPanelProps> = ({
     setPrompt("");
     setFirstFrameUrl("");
     setLastFrameUrl("");
+    setMiddleFrameUrls("");
     setReferenceImageUrls("");
     setReferenceVideoUrls("");
     setReferenceAudioUrls("");
@@ -857,10 +918,14 @@ const VideoGenerationPanel: React.FC<VideoGenerationPanelProps> = ({
             setGenerateAudio={setGenerateAudio}
             watermark={watermark}
             setWatermark={setWatermark}
+            promptMode={promptMode}
+            setPromptMode={setPromptMode}
             firstFrameUrl={firstFrameUrl}
             setFirstFrameUrl={setFirstFrameUrl}
             lastFrameUrl={lastFrameUrl}
             setLastFrameUrl={setLastFrameUrl}
+            middleFrameUrls={middleFrameUrls}
+            setMiddleFrameUrls={setMiddleFrameUrls}
             referenceImageUrls={referenceImageUrls}
             setReferenceImageUrls={setReferenceImageUrls}
             referenceVideoUrls={referenceVideoUrls}

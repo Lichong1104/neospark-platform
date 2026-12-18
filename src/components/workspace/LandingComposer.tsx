@@ -67,6 +67,7 @@ import type { VideoModelConfig, VideoModelsData, VideoResolution } from "@/types
 import type { AgentSkill } from "@/types/agents";
 import {
   defaultDurationOptionsForModel,
+  getModelRatioOptions,
   mergeDurationOptionsFromApi,
   normalizeVideoRatio,
   pickDurationInOptions,
@@ -533,12 +534,21 @@ export const LandingComposer: React.FC<{
       .catch(() => {});
   }, [mode, videoConfigLoaded]);
 
-  // 视频参数随模型切换更新（时长上限、分辨率列表）
+  // 视频参数随模型切换更新（时长上限、分辨率列表、比例白名单）
   useEffect(() => {
     if (!videoModel || !videoModelsData) return;
     const durOpts = mergeDurationOptionsFromApi(videoModelsData.durations, videoModel);
     setVideoDurationOptions(durOpts);
     setVideoDuration((prev) => pickDurationInOptions(prev, durOpts));
+
+    const allowedRatios = getModelRatioOptions(videoModelsData.ratios, videoModel);
+    if (allowedRatios.length) {
+      setVideoRatioOptions(allowedRatios);
+      setVideoRatio((prev) => {
+        const n = normalizeVideoRatio(prev);
+        return allowedRatios.includes(n) ? n : allowedRatios[0];
+      });
+    }
 
     const modelResolutions =
       videoModelsData.resolutions &&

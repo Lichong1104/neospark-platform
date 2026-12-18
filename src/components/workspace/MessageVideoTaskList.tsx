@@ -25,11 +25,13 @@ import type {
 import type { GenerateVideoFromMessageParams } from "@/types/drawing";
 import {
   defaultDurationOptionsForModel,
+  getModelRatioOptions,
   mergeDurationOptionsFromApi,
   normalizeVideoRatio,
   pickDurationInOptions,
   resolveResolutionList,
   isBaseParamsOnlyModel,
+  supportsGenerateAudio,
 } from "@/lib/videoModelUtils";
 
 const VIDEO_DEFAULTS: GenerateVideoFromMessageParams = {
@@ -170,6 +172,15 @@ const GenerateVideoButton: React.FC<GenerateVideoButtonProps> = ({
     setDurationOptions(durOpts);
     setDuration((prev) => pickDurationInOptions(prev, durOpts));
 
+    const allowedRatios = getModelRatioOptions(videoModelsData.ratios, model);
+    if (allowedRatios.length) {
+      setRatioOptions(allowedRatios);
+      setRatio((prev) => {
+        const n = normalizeVideoRatio(prev);
+        return allowedRatios.includes(n) ? n : allowedRatios[0];
+      });
+    }
+
     const modelResolutions = resolveModelResolutions(videoModelsData.resolutions, model);
     if (modelResolutions.length) {
       setResolutionOptions(modelResolutions);
@@ -203,7 +214,10 @@ const GenerateVideoButton: React.FC<GenerateVideoButtonProps> = ({
         resolution,
         ...(isBaseParamsOnly
           ? {}
-          : { generate_audio: generateAudio, watermark }),
+          : {
+              generate_audio: supportsGenerateAudio(model) ? generateAudio : false,
+              watermark,
+            }),
       };
       const res = await drawingApi.generateVideoFromMessage(messageId, params);
       const optimistic: VideoTaskSummary = {
@@ -357,23 +371,25 @@ const GenerateVideoButton: React.FC<GenerateVideoButtonProps> = ({
               <div className="p-2.5 flex items-center gap-2 flex-wrap">
                 {!isBaseParamsOnly && (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => setGenerateAudio(!generateAudio)}
-                      className={cn(
-                        "flex items-center gap-2 px-3 py-2 text-[11px] font-bold uppercase border border-foreground/20 transition-none",
-                        generateAudio
-                          ? "bg-accent-cyan/15 text-foreground border-accent-cyan/40"
-                          : "bg-background text-muted-foreground"
-                      )}
-                    >
-                      {generateAudio ? (
-                        <Volume2 className="w-3.5 h-3.5" />
-                      ) : (
-                        <VolumeX className="w-3.5 h-3.5" />
-                      )}
-                      {generateAudio ? t("video.audioOn") : t("video.audioOff")}
-                    </button>
+                    {supportsGenerateAudio(model) && (
+                      <button
+                        type="button"
+                        onClick={() => setGenerateAudio(!generateAudio)}
+                        className={cn(
+                          "flex items-center gap-2 px-3 py-2 text-[11px] font-bold uppercase border border-foreground/20 transition-none",
+                          generateAudio
+                            ? "bg-accent-cyan/15 text-foreground border-accent-cyan/40"
+                            : "bg-background text-muted-foreground"
+                        )}
+                      >
+                        {generateAudio ? (
+                          <Volume2 className="w-3.5 h-3.5" />
+                        ) : (
+                          <VolumeX className="w-3.5 h-3.5" />
+                        )}
+                        {generateAudio ? t("video.audioOn") : t("video.audioOff")}
+                      </button>
+                    )}
 
                     <button
                       type="button"

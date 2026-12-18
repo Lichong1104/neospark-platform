@@ -36,11 +36,74 @@ export const HAPPYWAN_MODELS = new Set(["happywan", "happywan-prime"]);
 export const isHappywanModel = (model: string | undefined) =>
   model ? HAPPYWAN_MODELS.has(model) : false;
 
+/** Kling 4.0（Moyu 网关）模型集合 */
+export const KLING_V4_MODELS = new Set(["kling-v4", "kling-v4-flash"]);
+export const isKlingV4Model = (model: string | undefined) =>
+  model ? KLING_V4_MODELS.has(model) : false;
+
+/** Kling 4.0 时长范围：kling-v4 3~30 秒，kling-v4-flash 3~20 秒 */
+export const VIDEO_DURATION_MIN_KLING_V4 = 3;
+export const VIDEO_DURATION_MAX_KLING_V4 = 30;
+export const VIDEO_DURATION_MAX_KLING_V4_FLASH = 20;
+
+/** Kling 4.5 Preview（Moyu 网关）模型集合 */
+export const KLING_V45_MODELS = new Set(["kling-v4.5-preview"]);
+export const isKlingV45Model = (model: string | undefined) =>
+  model ? KLING_V45_MODELS.has(model) : false;
+
+/** Kling 4.5 Preview 文生视频支持的宽高比 */
+export const KLING_V45_RATIOS = new Set([
+  "adaptive",
+  "21:9",
+  "16:9",
+  "4:3",
+  "1:1",
+  "3:4",
+  "9:16",
+]);
+
+export const getModelRatioOptions = (
+  apiRatios: string[] | undefined,
+  model: string | undefined
+): string[] => {
+  if (!isKlingV45Model(model)) return apiRatios ?? [];
+  const filtered = (apiRatios ?? []).filter((r) =>
+    KLING_V45_RATIOS.has(normalizeVideoRatio(r))
+  );
+  return filtered.length
+    ? filtered
+    : ["adaptive", "16:9", "4:3", "1:1", "3:4", "9:16", "21:9"];
+};
+
+/** Kling 4.5 Preview 时长范围 3~45 秒 */
+export const VIDEO_DURATION_MIN_KLING_V45 = 3;
+export const VIDEO_DURATION_MAX_KLING_V45 = 45;
+
+/** 是否支持生成音频：Kling 4.0 / 4.5 不支持 */
+export const supportsGenerateAudio = (model: string) =>
+  !isOmniModel(model) &&
+  !isMinimaxH3Model(model) &&
+  !isWan3Model(model) &&
+  !isKlingV4Model(model) &&
+  !isKlingV45Model(model);
+
+/** 是否支持参考图片/参考视频/参考音频：Kling 4.5 Preview 不支持 */
+export const supportsReferenceMedia = (model: string) =>
+  !isKlingV45Model(model);
+
+/** 是否支持尾帧：kling-v4-flash 不支持尾帧 */
+export const supportsLastFrame = (model: string | undefined) =>
+  model !== "kling-v4-flash";
+
+/** 是否支持中间关键帧：仅 kling-v4 支持 */
+export const supportsMiddleFrames = (model: string | undefined) =>
+  model === "kling-v4";
+
 /**
  * 支持参考语音输入的模型（与后端真实消费能力保持一致）：
  * - Moyu 系（seedance）→ metadata.content 中 audio_url 项
  * - MiniMax-H3 / Wan3.0-video → 上游原生支持
- * 其余模型（gemini-omni-flash、omni-fast 系、kling 系、grok-imagine）后端会忽略音频参数。
+ * 其余模型（gemini-omni-flash、omni-fast 系、kling 系、kling-v4 系、grok-imagine）后端会忽略音频参数。
  */
 const REFERENCE_AUDIO_MODELS = new Set([
   "seedance-2.5",
@@ -64,17 +127,27 @@ export const isBaseParamsOnlyModel = (model: string) =>
 /** 返回模型支持的最大参考图数量 */
 export const getMaxRefImages = (model: string) => (isOmniModel(model) ? 5 : 9);
 
-/** 根据模型返回支持的最大时长：HappyWan 45 秒，Seedance 2.5 / Wan 3.0 30 秒，其他 15 秒。 */
+/** 根据模型返回支持的最大时长：HappyWan / Kling 4.5 45 秒，Kling 4.0 30 秒（Flash 20 秒），Seedance 2.5 / Wan 3.0 30 秒，其他 15 秒。 */
 export const getModelMaxDuration = (model: string | undefined): number =>
   isHappywanModel(model)
     ? VIDEO_DURATION_MAX_HAPPYWAN
-    : model === "seedance-2.5" || model === "wan3.0-video"
-      ? VIDEO_DURATION_MAX
-      : VIDEO_DURATION_MAX_NON_25;
+    : isKlingV45Model(model)
+      ? VIDEO_DURATION_MAX_KLING_V45
+      : model === "kling-v4"
+        ? VIDEO_DURATION_MAX_KLING_V4
+        : model === "kling-v4-flash"
+          ? VIDEO_DURATION_MAX_KLING_V4_FLASH
+          : model === "seedance-2.5" || model === "wan3.0-video"
+            ? VIDEO_DURATION_MAX
+            : VIDEO_DURATION_MAX_NON_25;
 
-/** 根据模型返回支持的最小时长：HappyWan 2 秒，其他 4 秒。 */
+/** 根据模型返回支持的最小时长：HappyWan 2 秒，Kling 4.0 / 4.5 3 秒，其他 4 秒。 */
 export const getModelMinDuration = (model: string | undefined): number =>
-  isHappywanModel(model) ? VIDEO_DURATION_MIN_HAPPYWAN : VIDEO_DURATION_MIN;
+  isHappywanModel(model)
+    ? VIDEO_DURATION_MIN_HAPPYWAN
+    : isKlingV4Model(model) || isKlingV45Model(model)
+      ? VIDEO_DURATION_MIN_KLING_V4
+      : VIDEO_DURATION_MIN;
 
 export const defaultDurationOptions = (): string[] =>
   Array.from({ length: VIDEO_DURATION_MAX_NON_25 - VIDEO_DURATION_MIN + 1 }, (_, i) =>

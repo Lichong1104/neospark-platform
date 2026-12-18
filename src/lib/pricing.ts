@@ -90,6 +90,29 @@ const WAN3_USD_PER_SECOND: Record<string, number> = {
 
 const USD_TO_CREDITS = 274;
 
+/** Kling 4.0（Moyu 网关）元/秒单价（单位：0.1 元/秒），与后端 KLING_V4_CNY_TENTHS 保持一致
+ *  key1: model
+ *  key2: resolution
+ *  前端按无输入视频档估算；带输入视频时后端按输出时长 × 2 计费秒数（单价更低）。
+ */
+const KLING_V4_CNY_TENTHS: Record<string, Record<string, number>> = {
+  "kling-v4": {
+    "720p": 10,
+    "1080p": 15,
+  },
+  "kling-v4-flash": {
+    "720p": 6,
+  },
+};
+
+/** Kling 4.5 Preview（Moyu 网关）元/秒单价（单位：0.1 元/秒），与后端 KLING_V45_CNY_TENTHS 保持一致 */
+const KLING_V45_CNY_TENTHS: Record<string, Record<string, number>> = {
+  "kling-v4.5-preview": {
+    "480p": 3,
+    "1080p": 12,
+  },
+};
+
 /** 腾讯云 Kling 官方美元/秒价格映射
  *  key1: model
  *  key2: generate_audio ("true" / "false")
@@ -240,6 +263,18 @@ export const calculateVideoEstimatedCost = (
   // 与后端 services/video_service_v2.py 的 _calculate_price 保持一致
   if (model === "minimax-h3") {
     return Math.max(1, Math.floor((duration * 8000 + 552) / 553));
+  }
+
+  // Kling 4.0 / 4.5（Moyu 网关）：按元/秒单价换算，1 credit = 0.07 CNY，应用 7.9 折补偿
+  if (model in KLING_V4_CNY_TENTHS || model in KLING_V45_CNY_TENTHS) {
+    const cnyTenths =
+      KLING_V4_CNY_TENTHS[model]?.[resolution.toLowerCase()] ??
+      KLING_V45_CNY_TENTHS[model]?.[resolution.toLowerCase()];
+    if (cnyTenths === undefined) return null;
+    return Math.max(
+      1,
+      Math.floor((duration * cnyTenths * 1000 + 552) / 553)
+    );
   }
 
   // 阿里云 DashScope Wan 3.0：按分辨率美元定价 × 274 积分/美元换算（不使用 7.9 折补偿）

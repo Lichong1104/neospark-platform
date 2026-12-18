@@ -10,12 +10,14 @@ import { getErrorMessage } from "@/lib/errorMessage";
 import { resolveInputs } from "@/lib/workflow/executor";
 import { toServerPath } from "@/lib/workflow/url";
 import {
+  getModelRatioOptions,
   mergeDurationOptionsFromApi,
   normalizeVideoRatio,
   pickDurationInOptions,
   resolveResolutionList,
   supportsDocumentInput,
   supportsReferenceAudio,
+  supportsReferenceMedia,
 } from "@/lib/videoModelUtils";
 import type {
   CreateVideoParams,
@@ -105,8 +107,11 @@ function VideoGenNodeImpl({ id, data, selected }: NodeProps<WorkflowNode>) {
 
   const ratioOptions = useMemo(() => {
     const rs = videoModelsData?.ratios?.length ? videoModelsData.ratios : DEFAULT_RATIOS;
-    return rs.map(normalizeVideoRatio).map((v) => ({ value: v, label: v }));
-  }, [videoModelsData]);
+    const allowed = getModelRatioOptions(rs, model);
+    return (allowed.length ? allowed : rs)
+      .map(normalizeVideoRatio)
+      .map((v) => ({ value: v, label: v }));
+  }, [videoModelsData, model]);
 
   const durationOptions = useMemo(() => {
     const opts = mergeDurationOptionsFromApi(videoModelsData?.durations, model);
@@ -126,11 +131,18 @@ function VideoGenNodeImpl({ id, data, selected }: NodeProps<WorkflowNode>) {
     return list.map((v) => ({ value: v, label: v }));
   }, [videoModelsData, model]);
 
-  // 模型变化时校正 duration/resolution
+  // 模型变化时校正 duration/resolution/ratio
   useEffect(() => {
     if (!videoModelsData) return;
     const opts = mergeDurationOptionsFromApi(videoModelsData.durations, model);
     if (opts.length) setDuration((prev) => pickDurationInOptions(prev, opts));
+    const allowedRatios = getModelRatioOptions(videoModelsData.ratios, model);
+    if (allowedRatios.length) {
+      setRatio((prev) => {
+        const n = normalizeVideoRatio(prev);
+        return allowedRatios.includes(n) ? n : allowedRatios[0];
+      });
+    }
     const r = videoModelsData.resolutions;
     if (r && typeof r === "object" && !Array.isArray(r)) {
       const perModel = (r as Record<string, string[]>)[model];
@@ -163,8 +175,13 @@ function VideoGenNodeImpl({ id, data, selected }: NodeProps<WorkflowNode>) {
     updateNodeData(id, { status: "running" });
     try {
       const firstFrame = images[0] ? toServerPath(images[0]) : undefined;
-      const refImages = images.slice(1).map(toServerPath).filter(Boolean);
-      const refVideos = videos.map(toServerPath).filter(Boolean);
+      const refMediaAllowed = supportsReferenceMedia(params.model);
+      const refImages = refMediaAllowed
+        ? images.slice(1).map(toServerPath).filter(Boolean)
+        : [];
+      const refVideos = refMediaAllowed
+        ? videos.map(toServerPath).filter(Boolean)
+        : [];
 
       const vParams: CreateVideoParams = {
         prompt: finalPrompt,

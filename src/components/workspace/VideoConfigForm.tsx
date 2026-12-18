@@ -17,10 +17,16 @@ import type { VideoModelConfig, VideoResolution } from "@/types/video";
 import {
   isBaseParamsOnlyModel,
   isHappywanModel,
+  isKlingV4Model,
+  isKlingV45Model,
   isMinimaxH3Model,
   isOmniModel,
   isWan3Model,
+  supportsGenerateAudio,
+  supportsLastFrame,
+  supportsMiddleFrames,
   supportsReferenceAudio,
+  supportsReferenceMedia,
 } from "@/lib/videoModelUtils";
 
 /** 参考文件（文档输入）可接受的扩展名：与 Wan3.0 上游支持格式一致 */
@@ -40,10 +46,14 @@ interface VideoConfigFormProps {
   setGenerateAudio: (v: boolean) => void;
   watermark: boolean;
   setWatermark: (v: boolean) => void;
+  promptMode: "director" | "precision";
+  setPromptMode: (v: "director" | "precision") => void;
   firstFrameUrl: string;
   setFirstFrameUrl: (v: string) => void;
   lastFrameUrl: string;
   setLastFrameUrl: (v: string) => void;
+  middleFrameUrls: string;
+  setMiddleFrameUrls: (v: string) => void;
   referenceImageUrls: string;
   setReferenceImageUrls: (v: string) => void;
   referenceVideoUrls: string;
@@ -122,10 +132,14 @@ const VideoConfigForm: React.FC<VideoConfigFormProps> = ({
   setGenerateAudio,
   watermark,
   setWatermark,
+  promptMode,
+  setPromptMode,
   firstFrameUrl,
   setFirstFrameUrl,
   lastFrameUrl,
   setLastFrameUrl,
+  middleFrameUrls,
+  setMiddleFrameUrls,
   referenceImageUrls,
   setReferenceImageUrls,
   referenceVideoUrls,
@@ -158,7 +172,12 @@ const VideoConfigForm: React.FC<VideoConfigFormProps> = ({
   const isMinimax = isMinimaxH3Model(model);
   const isWan3 = isWan3Model(model);
   const isHappywan = isHappywanModel(model);
+  const isKlingV4 = isKlingV4Model(model);
+  const isKlingV45 = isKlingV45Model(model);
+  const showRefMedia = supportsReferenceMedia(model);
   const showRefAudio = supportsReferenceAudio(model);
+  const canUseLastFrame = supportsLastFrame(model);
+  const showMiddleFrames = supportsMiddleFrames(model);
 
   const refImageLines = React.useMemo(
     () =>
@@ -387,6 +406,11 @@ const VideoConfigForm: React.FC<VideoConfigFormProps> = ({
     value: item,
     label: item,
   }));
+  const chipPromptModes: { value: "director" | "precision"; label: string }[] =
+    [
+      { value: "director", label: t("video.promptModeDirector") },
+      { value: "precision", label: t("video.promptModePrecision") },
+    ];
 
   return (
     <div className="space-y-3.5 px-4 pt-4 pb-2">
@@ -453,6 +477,19 @@ const VideoConfigForm: React.FC<VideoConfigFormProps> = ({
               onChange={(v) => setResolution(v as VideoResolution)}
             />
           </div>
+
+          {isKlingV45 && (
+            <div className="flex items-start gap-3">
+              <span className="text-[10px] font-bold uppercase text-muted-foreground w-16 shrink-0 pt-1">
+                {t("video.promptMode")}
+              </span>
+              <ChipSelect
+                options={chipPromptModes}
+                value={promptMode}
+                onChange={(v) => setPromptMode(v as "director" | "precision")}
+              />
+            </div>
+          )}
         </div>
       </section>
 
@@ -461,23 +498,25 @@ const VideoConfigForm: React.FC<VideoConfigFormProps> = ({
           <div className="flex items-center gap-2 flex-wrap">
             {!isOmni && !isMinimax && !isWan3 && (
               <>
-                <button
-                  type="button"
-                  onClick={() => setGenerateAudio(!generateAudio)}
-                  className={cn(
-                    "flex items-center gap-2 px-3 py-2 text-[11px] font-bold uppercase border border-foreground/20 transition-none",
-                    generateAudio
-                      ? "bg-accent-cyan/15 text-foreground border-accent-cyan/40"
-                      : "bg-background text-muted-foreground"
-                  )}
-                >
-                  {generateAudio ? (
-                    <Volume2 className="w-3.5 h-3.5" />
-                  ) : (
-                    <VolumeX className="w-3.5 h-3.5" />
-                  )}
-                  {generateAudio ? t("video.audioOn") : t("video.audioOff")}
-                </button>
+                {supportsGenerateAudio(model) && (
+                  <button
+                    type="button"
+                    onClick={() => setGenerateAudio(!generateAudio)}
+                    className={cn(
+                      "flex items-center gap-2 px-3 py-2 text-[11px] font-bold uppercase border border-foreground/20 transition-none",
+                      generateAudio
+                        ? "bg-accent-cyan/15 text-foreground border-accent-cyan/40"
+                        : "bg-background text-muted-foreground"
+                    )}
+                  >
+                    {generateAudio ? (
+                      <Volume2 className="w-3.5 h-3.5" />
+                    ) : (
+                      <VolumeX className="w-3.5 h-3.5" />
+                    )}
+                    {generateAudio ? t("video.audioOn") : t("video.audioOff")}
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -518,6 +557,20 @@ const VideoConfigForm: React.FC<VideoConfigFormProps> = ({
               <div className="px-3 py-2 border border-foreground/20 bg-background">
                 <span className="text-[11px] text-muted-foreground">
                   {t("video.happywanModeHint")}
+                </span>
+              </div>
+            )}
+            {isKlingV4 && (
+              <div className="px-3 py-2 border border-foreground/20 bg-background">
+                <span className="text-[11px] text-muted-foreground">
+                  {t("video.klingV4ModeHint")}
+                </span>
+              </div>
+            )}
+            {isKlingV45 && (
+              <div className="px-3 py-2 border border-foreground/20 bg-background">
+                <span className="text-[11px] text-muted-foreground">
+                  {t("video.klingV45ModeHint")}
                 </span>
               </div>
             )}
@@ -605,64 +658,100 @@ const VideoConfigForm: React.FC<VideoConfigFormProps> = ({
               </div>
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-[10px] font-bold uppercase text-muted-foreground">
-                  {t("video.lastFrameUrl")}
-                </label>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
+            {canUseLastFrame && (
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                    {t("video.lastFrameUrl")}
+                  </label>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={frameMutualLocked}
+                      onClick={onUseCanvasAsLastFrame}
+                      title={t("video.useCanvasRefs", {
+                        count: selectedCanvasCount,
+                      })}
+                      className="p-1 border border-foreground/20 bg-background hover:bg-secondary transition-none disabled:pointer-events-none disabled:opacity-40"
+                    >
+                      <Link2 className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={frameMutualLocked}
+                      onClick={() => imageUploadRef.current?.click()}
+                      title={t("video.uploadRefImage")}
+                      className="p-1 border border-foreground/20 bg-background hover:bg-secondary transition-none disabled:pointer-events-none disabled:opacity-40"
+                    >
+                      <Upload className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+                <div className="relative group">
+                  <input
+                    value={lastFrameUrl}
                     disabled={frameMutualLocked}
-                    onClick={onUseCanvasAsLastFrame}
-                    title={t("video.useCanvasRefs", {
-                      count: selectedCanvasCount,
-                    })}
-                    className="p-1 border border-foreground/20 bg-background hover:bg-secondary transition-none disabled:pointer-events-none disabled:opacity-40"
-                  >
-                    <Link2 className="w-3 h-3" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={frameMutualLocked}
-                    onClick={() => imageUploadRef.current?.click()}
-                    title={t("video.uploadRefImage")}
-                    className="p-1 border border-foreground/20 bg-background hover:bg-secondary transition-none disabled:pointer-events-none disabled:opacity-40"
-                  >
-                    <Upload className="w-3 h-3" />
-                  </button>
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setLastFrameUrl(v);
+                      updateMentionState("lastFrameUrl", v);
+                    }}
+                    onFocus={(e) =>
+                      updateMentionState("lastFrameUrl", e.target.value)
+                    }
+                    placeholder={t("video.lastFrameUrlPlaceholder")}
+                    className="w-full px-2.5 py-2 pr-8 text-[11px] font-mono border border-foreground/20 bg-background focus:outline-none focus:border-accent-purple disabled:cursor-not-allowed"
+                  />
+                  {lastFrameUrl.trim() && !frameMutualLocked && (
+                    <button
+                      type="button"
+                      onClick={() => setLastFrameUrl("")}
+                      className="absolute right-1 top-1/2 -translate-y-1/2 p-1 border border-foreground/20 bg-background hover:bg-secondary transition-none opacity-0 group-hover:opacity-100"
+                      title={t("video.clearInput")}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                  {renderMentionPanel("lastFrameUrl")}
                 </div>
               </div>
-              <div className="relative group">
-                <input
-                  value={lastFrameUrl}
-                  disabled={frameMutualLocked}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setLastFrameUrl(v);
-                    updateMentionState("lastFrameUrl", v);
-                  }}
-                  onFocus={(e) =>
-                    updateMentionState("lastFrameUrl", e.target.value)
-                  }
-                  placeholder={t("video.lastFrameUrlPlaceholder")}
-                  className="w-full px-2.5 py-2 pr-8 text-[11px] font-mono border border-foreground/20 bg-background focus:outline-none focus:border-accent-purple disabled:cursor-not-allowed"
-                />
-                {lastFrameUrl.trim() && !frameMutualLocked && (
-                  <button
-                    type="button"
-                    onClick={() => setLastFrameUrl("")}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 p-1 border border-foreground/20 bg-background hover:bg-secondary transition-none opacity-0 group-hover:opacity-100"
-                    title={t("video.clearInput")}
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-                {renderMentionPanel("lastFrameUrl")}
+            )}
+
+            {showMiddleFrames && (
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                    {t("video.middleFrameUrls")}
+                  </label>
+                </div>
+                <div className="relative group">
+                  <textarea
+                    value={middleFrameUrls}
+                    disabled={frameMutualLocked}
+                    onChange={(e) => setMiddleFrameUrls(e.target.value)}
+                    placeholder={t("video.middleFrameUrlsPlaceholder")}
+                    className="w-full min-h-[56px] px-2.5 py-2 pr-8 text-[11px] font-mono border border-foreground/20 bg-background focus:outline-none focus:border-accent-purple resize-y disabled:cursor-not-allowed"
+                  />
+                  {middleFrameUrls.trim() && !frameMutualLocked && (
+                    <button
+                      type="button"
+                      onClick={() => setMiddleFrameUrls("")}
+                      className="absolute right-1 top-1 p-1 border border-foreground/20 bg-background hover:bg-secondary transition-none opacity-0 group-hover:opacity-100"
+                      title={t("video.clearInput")}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1 text-[9px] text-muted-foreground border-l-2 border-foreground/20 pl-2">
+                  {t("video.middleFrameUrlsHint")}
+                </p>
               </div>
-            </div>
+            )}
           </div>
 
+          {showRefMedia && (
+            <>
           {refImagesMutualLocked && (
             <p className="text-[9px] text-muted-foreground border-l-2 border-foreground/20 pl-2">
               {t("video.refsLockedByFramesHint")}
@@ -783,6 +872,8 @@ const VideoConfigForm: React.FC<VideoConfigFormProps> = ({
               {renderMentionPanel("referenceVideoUrls")}
             </div>
           </div>
+            </>
+          )}
 
           {showRefAudio && (
             <div>

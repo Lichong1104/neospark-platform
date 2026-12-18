@@ -15,6 +15,7 @@ import type {
 import {
   supportsDocumentInput,
   supportsReferenceAudio,
+  supportsReferenceMedia,
 } from "@/lib/videoModelUtils";
 import {
   canvasImageSlotLabel,
@@ -30,6 +31,7 @@ import { GenerationErrorBanner } from "./GenerationErrorBanner";
 import { VideoGenerationParams } from "./VideoGenerationParams";
 import {
   defaultDurationOptionsForModel,
+  getModelRatioOptions,
   mergeDurationOptionsFromApi,
   normalizeVideoRatio,
   pickDurationInOptions,
@@ -158,6 +160,15 @@ export const CanvasVideoGenCompose: React.FC<{
     setDurationOptions(durOpts);
     setDuration((prev) => pickDurationInOptions(prev, durOpts));
 
+    const allowedRatios = getModelRatioOptions(videoModelsData.ratios, model);
+    if (allowedRatios.length) {
+      setRatioOptions(allowedRatios);
+      setRatio((prev) => {
+        const n = normalizeVideoRatio(prev);
+        return allowedRatios.includes(n) ? n : allowedRatios[0];
+      });
+    }
+
     const modelResolutions =
       videoModelsData.resolutions &&
       typeof videoModelsData.resolutions === "object" &&
@@ -265,8 +276,13 @@ export const CanvasVideoGenCompose: React.FC<{
       return;
     }
 
-    const slotRefImages = resolveImagesFromPromptSlots(canvasImages, trimmed);
-    const slotRefVideos = resolveVideosFromPromptSlots(canvasImages, trimmed);
+    const refMediaAllowed = supportsReferenceMedia(model);
+    const slotRefImages = refMediaAllowed
+      ? resolveImagesFromPromptSlots(canvasImages, trimmed)
+      : [];
+    const slotRefVideos = refMediaAllowed
+      ? resolveVideosFromPromptSlots(canvasImages, trimmed)
+      : [];
 
     const params: CreateVideoParams = {
       prompt: trimmed,

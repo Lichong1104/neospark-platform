@@ -80,6 +80,10 @@ export interface CreateVideoParams {
   tools?: Array<{ type: string }>;
   first_frame_url?: string;
   last_frame_url?: string;
+  /** 中间关键帧（仅 kling-v4，需与首帧同传，首帧 + 中间帧 + 尾帧最多 10 张） */
+  middle_frame_urls?: string[];
+  /** 提示词模式（仅 kling-v4.5-preview：director / precision） */
+  prompt_mode?: "director" | "precision";
   reference_image_urls?: string[];
   reference_video_urls?: string[];
   reference_audio_urls?: string[];
